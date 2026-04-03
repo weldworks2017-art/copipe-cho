@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="コピペ帳">
+<title>コピペ帳</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; background: #f2f2f7; color: #1c1c1e; min-height: 100vh; }
+
+  .header { background: #fff; padding: 12px 16px 0; border-bottom: 1px solid #e5e5ea; position: sticky; top: 0; z-index: 100; }
+  .header-top { display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px; }
+  .header-title { font-size: 22px; font-weight: 700; }
+  .header-btn { background: none; border: none; font-size: 15px; color: #007aff; font-weight: 500; padding: 4px 8px; cursor: pointer; border-radius: 8px; }
+  .header-btn:active { background: #e5f0ff; }
+
+  .folder-tabs { display: flex; overflow-x: auto; padding-bottom: 0; scrollbar-width: none; -ms-overflow-style: none; }
+  .folder-tabs::-webkit-scrollbar { display: none; }
+  .tab { flex-shrink: 0; padding: 8px 16px; font-size: 14px; font-weight: 500; color: #8e8e93; border: none; background: none; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
+  .tab.active { color: #007aff; border-bottom: 2px solid #007aff; }
+  .tab:active { background: #f2f2f7; }
+
+  .search-wrap { padding: 10px 16px; background: #f2f2f7; position: relative; }
+  .search-icon { position: absolute; left: 28px; top: 50%; transform: translateY(-50%); color: #8e8e93; font-size: 15px; pointer-events: none; }
+  .search-input { width: 100%; padding: 8px 12px 8px 34px; background: #fff; border: 1px solid #e5e5ea; border-radius: 10px; font-size: 16px; outline: none; -webkit-appearance: none; }
+
+  .list { padding: 8px 16px 100px; display: flex; flex-direction: column; gap: 8px; }
+  .item { background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  .item-main { display: flex; align-items: stretch; }
+  .item-text-wrap { flex: 1; padding: 14px; min-width: 0; }
+  .item-label-tag { font-size: 12px; color: #8e8e93; font-weight: 600; margin-bottom: 4px; }
+  .item-text { font-size: 15px; line-height: 1.55; white-space: pre-wrap; word-break: break-all; color: #1c1c1e; max-height: 78px; overflow: hidden; position: relative; }
+  .item-text.expanded { max-height: none; }
+  .item-text:not(.expanded)::after { content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 22px; background: linear-gradient(transparent, white); pointer-events: none; }
+  .item-copy-btn { flex-shrink: 0; width: 64px; background: #007aff; border: none; color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+  .item-copy-btn:active { background: #0056cc; }
+  .item-copy-btn.copied { background: #34c759; }
+  .copy-icon { font-size: 20px; line-height: 1; }
+  .copy-label { font-size: 11px; }
+
+  .item-actions { display: flex; border-top: 1px solid #f2f2f7; }
+  .item-action-btn { flex: 1; padding: 10px; font-size: 13px; color: #007aff; background: none; border: none; cursor: pointer; }
+  .item-action-btn:active { background: #f2f2f7; }
+  .item-action-btn.danger { color: #ff3b30; }
+  .item-action-btn + .item-action-btn { border-left: 1px solid #f2f2f7; }
+
+  .empty { text-align: center; padding: 60px 20px; color: #8e8e93; }
+  .empty-icon { font-size: 48px; margin-bottom: 12px; }
+  .empty-text { font-size: 17px; font-weight: 500; margin-bottom: 8px; color: #3a3a3c; }
+  .empty-sub { font-size: 15px; }
+
+  .fab { position: fixed; bottom: 28px; right: 24px; width: 58px; height: 58px; background: #007aff; border-radius: 29px; border: none; color: #fff; font-size: 30px; cursor: pointer; box-shadow: 0 4px 16px rgba(0,122,255,0.4); display: flex; align-items: center; justify-content: center; z-index: 200; line-height: 1; }
+  .fab:active { background: #0056cc; transform: scale(0.95); }
+
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 300; display: flex; align-items: flex-end; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+  .modal-overlay.open { opacity: 1; pointer-events: all; }
+  .modal { background: #fff; border-radius: 20px 20px 0 0; width: 100%; max-height: 92vh; display: flex; flex-direction: column; transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.32,0.72,0,1); }
+  .modal-overlay.open .modal { transform: translateY(0); }
+  .modal-handle { width: 36px; height: 5px; background: #d1d1d6; border-radius: 3px; margin: 10px auto 0; flex-shrink: 0; }
+  .modal-title { font-size: 18px; font-weight: 700; text-align: center; padding: 10px 16px 14px; flex-shrink: 0; }
+  .modal-body { padding: 0 16px 8px; overflow-y: auto; flex: 1; -webkit-overflow-scrolling: touch; }
+  .modal-field { margin-bottom: 16px; }
+  .modal-field-label { font-size: 13px; color: #8e8e93; font-weight: 600; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.3px; }
+  .modal-input { width: 100%; padding: 12px; border: 1px solid #e5e5ea; border-radius: 10px; font-size: 16px; outline: none; -webkit-appearance: none; background: #f9f9f9; font-family: inherit; color: #1c1c1e; }
+  .modal-input:focus { border-color: #007aff; background: #fff; }
+  .modal-textarea { min-height: 140px; resize: vertical; line-height: 1.55; }
+  .modal-select { width: 100%; padding: 12px; border: 1px solid #e5e5ea; border-radius: 10px; font-size: 16px; outline: none; -webkit-appearance: none; background: #f9f9f9; font-family: inherit; color: #1c1c1e; }
+  .modal-footer { padding: 10px 16px 24px; border-top: 1px solid #f2f2f7; flex-shrink: 0; }
+  .btn-primary { width: 100%; padding: 14px; background: #007aff; color: #fff; border: none; border-radius: 12px; font-size: 17px; font-weight: 600; cursor: pointer; font-family: inherit; }
+  .btn-primary:active { background: #0056cc; }
+  .btn-secondary { width: 100%; padding: 14px; background: #f2f2f7; color: #007aff; border: none; border-radius: 12px; font-size: 17px; font-weight: 600; cursor: pointer; margin-top: 8px; font-family: inherit; }
+  .btn-secondary:active { background: #e5e5ea; }
+
+  .folder-row { display: flex; align-items: center; background: #f9f9f9; border: 1px solid #e5e5ea; border-radius: 10px; margin-bottom: 8px; overflow: hidden; }
+  .folder-row-name { flex: 1; padding: 13px; font-size: 15px; }
+  .folder-row-del { padding: 13px 16px; color: #ff3b30; background: none; border: none; font-size: 18px; cursor: pointer; font-family: inherit; }
+
+  .toast { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.9); background: rgba(0,0,0,0.75); color: #fff; padding: 12px 24px; border-radius: 12px; font-size: 15px; font-weight: 500; pointer-events: none; opacity: 0; transition: opacity 0.2s, transform 0.2s; z-index: 500; white-space: nowrap; }
+  .toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-top">
+    <span class="header-title">📋 コピペ帳</span>
+    <button class="header-btn" onclick="openFolderModal()">フォルダ管理</button>
+  </div>
+  <div class="folder-tabs" id="folderTabs"></div>
+</div>
+
+<div class="search-wrap">
+  <span class="search-icon">🔍</span>
+  <input class="search-input" id="searchInput" type="search" placeholder="テキストを検索..." oninput="renderItems()">
+</div>
+
+<div class="list" id="itemList"></div>
+
+<button class="fab" onclick="openAddModal()">＋</button>
+
+<!-- Edit Modal -->
+<div class="modal-overlay" id="editModal" onclick="overlayClick(event,'editModal')">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="editTitle">テキストを追加</div>
+    <div class="modal-body">
+      <div class="modal-field">
+        <div class="modal-field-label">ラベル（任意）</div>
+        <input class="modal-input" id="inputLabel" type="text" placeholder="例：挨拶、定型文...">
+      </div>
+      <div class="modal-field">
+        <div class="modal-field-label">テキスト ※改行もそのままコピーされます</div>
+        <textarea class="modal-input modal-textarea" id="inputText" placeholder="ここにテキストを入力..."></textarea>
+      </div>
+      <div class="modal-field">
+        <div class="modal-field-label">フォルダ</div>
+        <select class="modal-select" id="inputFolder"></select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-primary" onclick="saveItem()">保存</button>
+      <button class="btn-secondary" onclick="closeModal('editModal')">キャンセル</button>
+    </div>
+  </div>
+</div>
+
+<!-- Folder Modal -->
+<div class="modal-overlay" id="folderModal" onclick="overlayClick(event,'folderModal')">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">フォルダ管理</div>
+    <div class="modal-body">
+      <div class="modal-field">
+        <div class="modal-field-label">新しいフォルダ名</div>
+        <input class="modal-input" id="newFolderInput" type="text" placeholder="フォルダ名を入力...">
+      </div>
+      <button class="btn-primary" style="margin-bottom:20px" onclick="addFolder()">フォルダを追加</button>
+      <div id="folderListEl"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="closeModal('folderModal')">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── storage helpers ──────────────────────────────────────────
+var STORAGE_KEY = 'copypaste_v2';
+
+function loadData() {
+  try {
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch(e) {}
+  return null;
+}
+
+function saveData() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch(e) {
+    // localStorage unavailable (file:// on some iOS Safari) — in-memory only
+  }
+}
+
+// ── initial state ────────────────────────────────────────────
+var DEFAULT = {
+  folders: ['よく使う', 'メール', 'その他'],
+  items: [
+    { id: 1, label: '使い方', text: 'コピーしたいテキストの\n「コピー」ボタンをタップ！\n改行もそのままコピーされます。', folder: 'よく使う' }
+  ]
+};
+
+var state = loadData() || JSON.parse(JSON.stringify(DEFAULT));
+var currentFolder = 'すべて';
+var editingId = null;
+
+// ── render ───────────────────────────────────────────────────
+function renderTabs() {
+  var all = ['すべて'].concat(state.folders);
+  document.getElementById('folderTabs').innerHTML = all.map(function(f) {
+    return '<button class="tab' + (f === currentFolder ? ' active' : '') +
+           '" onclick="selectFolder(' + JSON.stringify(f) + ')">' + esc(f) + '</button>';
+  }).join('');
+}
+
+function renderItems() {
+  var q = document.getElementById('searchInput').value.trim().toLowerCase();
+  var items = currentFolder === 'すべて' ? state.items
+    : state.items.filter(function(i){ return i.folder === currentFolder; });
+  if (q) items = items.filter(function(i){
+    return i.text.toLowerCase().indexOf(q) !== -1 || (i.label||'').toLowerCase().indexOf(q) !== -1;
+  });
+
+  var el = document.getElementById('itemList');
+  if (!items.length) {
+    el.innerHTML = '<div class="empty"><div class="empty-icon">📝</div>' +
+      '<div class="empty-text">テキストがありません</div>' +
+      '<div class="empty-sub">右下の ＋ ボタンで追加しましょう</div></div>';
+    return;
+  }
+  el.innerHTML = items.map(function(item) {
+    var labelHtml = item.label
+      ? '<div class="item-label-tag">' + esc(item.label) + '</div>' : '';
+    return '<div class="item" id="itm' + item.id + '">' +
+      '<div class="item-main">' +
+        '<div class="item-text-wrap">' + labelHtml +
+          '<div class="item-text" id="txt' + item.id + '" onclick="toggleExpand(' + item.id + ')">' +
+            esc(item.text) +
+          '</div>' +
+        '</div>' +
+        '<button class="item-copy-btn" id="cbtn' + item.id + '" onclick="copyItem(' + item.id + ')">' +
+          '<span class="copy-icon">📋</span>' +
+          '<span class="copy-label">コピー</span>' +
+        '</button>' +
+      '</div>' +
+      '<div class="item-actions">' +
+        '<button class="item-action-btn" onclick="openEditModal(' + item.id + ')">✏️ 編集</button>' +
+        '<button class="item-action-btn" onclick="moveItem(' + item.id + ')">📂 移動</button>' +
+        '<button class="item-action-btn danger" onclick="deleteItem(' + item.id + ')">🗑 削除</button>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function render() { renderTabs(); renderItems(); }
+
+// ── actions ──────────────────────────────────────────────────
+function selectFolder(f) {
+  currentFolder = f;
+  document.getElementById('searchInput').value = '';
+  render();
+}
+
+function toggleExpand(id) {
+  var el = document.getElementById('txt' + id);
+  if (el) el.classList.toggle('expanded');
+}
+
+function copyItem(id) {
+  var item = null;
+  for (var i = 0; i < state.items.length; i++) {
+    if (state.items[i].id === id) { item = state.items[i]; break; }
+  }
+  if (!item) return;
+
+  var finish = function() {
+    var btn = document.getElementById('cbtn' + id);
+    if (btn) {
+      btn.classList.add('copied');
+      btn.querySelector('.copy-icon').textContent = '✅';
+      btn.querySelector('.copy-label').textContent = '完了';
+      setTimeout(function() {
+        btn.classList.remove('copied');
+        btn.querySelector('.copy-icon').textContent = '📋';
+        btn.querySelector('.copy-label').textContent = 'コピー';
+      }, 1500);
+    }
+    showToast('コピーしました！');
+  };
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(item.text).then(finish).catch(function() { fallbackCopy(item.text, finish); });
+  } else {
+    fallbackCopy(item.text, finish);
+  }
+}
+
+function fallbackCopy(text, cb) {
+  var ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.setSelectionRange(0, 99999);
+  try { document.execCommand('copy'); } catch(e) {}
+  document.body.removeChild(ta);
+  if (cb) cb();
+}
+
+function deleteItem(id) {
+  if (!confirm('このテキストを削除しますか？')) return;
+  state.items = state.items.filter(function(i){ return i.id !== id; });
+  saveData(); render();
+}
+
+function moveItem(id) {
+  var item = null;
+  for (var i = 0; i < state.items.length; i++) {
+    if (state.items[i].id === id) { item = state.items[i]; break; }
+  }
+  if (!item) return;
+  var choice = prompt('移動先フォルダを入力:\n' + state.folders.join(' / '), item.folder);
+  if (!choice) return;
+  if (state.folders.indexOf(choice) === -1) { showToast('そのフォルダは存在しません'); return; }
+  item.folder = choice;
+  saveData(); render();
+}
+
+// ── edit modal ───────────────────────────────────────────────
+function openAddModal() {
+  editingId = null;
+  document.getElementById('editTitle').textContent = 'テキストを追加';
+  document.getElementById('inputLabel').value = '';
+  document.getElementById('inputText').value = '';
+  fillFolderSelect(currentFolder !== 'すべて' ? currentFolder : (state.folders[0] || ''));
+  openModal('editModal');
+}
+
+function openEditModal(id) {
+  var item = null;
+  for (var i = 0; i < state.items.length; i++) {
+    if (state.items[i].id === id) { item = state.items[i]; break; }
+  }
+  if (!item) return;
+  editingId = id;
+  document.getElementById('editTitle').textContent = 'テキストを編集';
+  document.getElementById('inputLabel').value = item.label || '';
+  document.getElementById('inputText').value = item.text;
+  fillFolderSelect(item.folder);
+  openModal('editModal');
+}
+
+function fillFolderSelect(selected) {
+  var sel = document.getElementById('inputFolder');
+  sel.innerHTML = state.folders.map(function(f) {
+    return '<option value="' + esc(f) + '"' + (f === selected ? ' selected' : '') + '>' + esc(f) + '</option>';
+  }).join('');
+}
+
+function saveItem() {
+  var text = document.getElementById('inputText').value.trim();
+  if (!text) { showToast('テキストを入力してください'); return; }
+  var label = document.getElementById('inputLabel').value.trim();
+  var folder = document.getElementById('inputFolder').value;
+  if (editingId) {
+    for (var i = 0; i < state.items.length; i++) {
+      if (state.items[i].id === editingId) {
+        state.items[i].text = text;
+        state.items[i].label = label;
+        state.items[i].folder = folder;
+        break;
+      }
+    }
+    showToast('更新しました');
+  } else {
+    state.items.unshift({ id: Date.now(), label: label, text: text, folder: folder });
+    showToast('追加しました');
+  }
+  saveData(); closeModal('editModal'); render();
+}
+
+// ── folder modal ─────────────────────────────────────────────
+function openFolderModal() {
+  renderFolderList();
+  openModal('folderModal');
+}
+
+function renderFolderList() {
+  document.getElementById('folderListEl').innerHTML = state.folders.map(function(f) {
+    return '<div class="folder-row">' +
+      '<span class="folder-row-name">📁 ' + esc(f) + '</span>' +
+      '<button class="folder-row-del" onclick="deleteFolder(' + JSON.stringify(f) + ')">✕</button>' +
+    '</div>';
+  }).join('');
+}
+
+function addFolder() {
+  var name = document.getElementById('newFolderInput').value.trim();
+  if (!name) { showToast('フォルダ名を入力してください'); return; }
+  if (state.folders.indexOf(name) !== -1 || name === 'すべて') { showToast('同じ名前のフォルダがあります'); return; }
+  state.folders.push(name);
+  document.getElementById('newFolderInput').value = '';
+  saveData(); renderFolderList(); renderTabs();
+  showToast('フォルダを追加しました');
+}
+
+function deleteFolder(name) {
+  var count = state.items.filter(function(i){ return i.folder === name; }).length;
+  var msg = count > 0
+    ? '「' + name + '」フォルダのテキスト ' + count + ' 件も削除されます。\nよいですか？'
+    : '「' + name + '」フォルダを削除しますか？';
+  if (!confirm(msg)) return;
+  state.folders = state.folders.filter(function(f){ return f !== name; });
+  state.items = state.items.filter(function(i){ return i.folder !== name; });
+  if (currentFolder === name) currentFolder = 'すべて';
+  saveData(); renderFolderList(); render();
+  showToast('フォルダを削除しました');
+}
+
+// ── modal helpers ────────────────────────────────────────────
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+function overlayClick(e, id) { if (e.target === document.getElementById(id)) closeModal(id); }
+
+// ── toast ────────────────────────────────────────────────────
+var toastTimer = null;
+function showToast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 2000);
+}
+
+// ── utils ────────────────────────────────────────────────────
+function esc(s) {
+  return String(s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── boot ─────────────────────────────────────────────────────
+render();
+</script>
+</body>
+</html>
